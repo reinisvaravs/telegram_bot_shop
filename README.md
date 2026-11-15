@@ -9,7 +9,7 @@ a REST API.
 ## Current features
 
 - Welcome message and **Continue** button
-- Private access restricted to one configured Telegram user ID
+- Public shop access with admin actions restricted by Telegram user ID
 - Telegram `/admin` inventory menu
 - Complete admin inventory list, including out-of-stock products
 - Guided Telegram flow for adding inventory products
@@ -109,12 +109,13 @@ DB_USER=your_database_user
 DB_PASSWORD=your_database_password
 ```
 
-Only the Telegram account matching `ADMIN_TELEGRAM_ID` can use the bot. Other
-users receive a message explaining that the bot is private.
+Anyone can use the customer-facing shop and cart. Only the Telegram account
+matching `ADMIN_TELEGRAM_ID` can use `/admin`, `/cancel`, or admin buttons.
 
 ### 5. Add inventory
 
-Products are currently added directly to PostgreSQL. For example:
+Products can be added from Telegram with `/admin` → **Add product**. You can
+also seed products directly in PostgreSQL if needed:
 
 ```sql
 INSERT INTO inventory (name, category, stock_quantity, price)
