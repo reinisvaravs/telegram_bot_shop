@@ -3,8 +3,8 @@
 A Telegram bot for a small local shop. Customers can view available products,
 add products to a cart, review their cart, and discard it.
 
-The project currently uses Telegram long polling, so it does not need Express or
-a REST API.
+The deployed project uses Telegram webhooks through Node's built-in HTTP server.
+It does not need Express or a REST API framework.
 
 ## Current features
 
@@ -54,7 +54,7 @@ src/
 ├── bot.ts            # Creates the bot and registers handlers
 ├── db.ts             # Database connection, tables, and queries
 ├── helper.ts         # Shared helper functions
-└── index.ts          # Initializes the database and starts polling
+└── index.ts          # Initializes the database and webhook server
 ```
 
 ## Setup
@@ -107,6 +107,9 @@ DB_PORT=5432
 DB_NAME=postgres
 DB_USER=your_database_user
 DB_PASSWORD=your_database_password
+
+WEBHOOK_BASE_URL=https://your-public-development-url.example
+PORT=3000
 ```
 
 Anyone can use the customer-facing shop and cart. Only the Telegram account
@@ -130,10 +133,13 @@ Development mode with automatic restarts:
 npm run dev
 ```
 
+Local development requires a public HTTPS URL that forwards to `PORT`. Render
+provides this URL automatically through `RENDER_EXTERNAL_URL`.
+
 The terminal should print something similar to:
 
 ```text
-Connected as @your_bot_username
+Webhook active as @your_bot_username on port 3000
 ```
 
 Open the bot in Telegram and send `/start`.

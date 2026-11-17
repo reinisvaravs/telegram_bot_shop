@@ -13,6 +13,17 @@ if (!botToken) {
 
 export const bot = new Bot(botToken);
 
+bot.catch((botError) => {
+  const error = botError.error;
+
+  if (error instanceof Error) {
+    console.error("Telegram update failed:", error.name, error.message);
+    return;
+  }
+
+  console.error("Telegram update failed with an unknown error.");
+});
+
 bot.use(protectAdminActions);
 
 registerAdminHandlers(bot);
