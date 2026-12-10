@@ -19,12 +19,10 @@ function getPort() {
 
 function getWebhookBaseUrl() {
   const rawUrl =
-    process.env.RENDER_EXTERNAL_URL ?? process.env.WEBHOOK_BASE_URL;
+    process.env.RENDER_EXTERNAL_URL || process.env.WEBHOOK_BASE_URL;
 
   if (!rawUrl) {
-    throw new Error(
-      "RENDER_EXTERNAL_URL or WEBHOOK_BASE_URL is required for webhook mode",
-    );
+    return undefined;
   }
 
   const url = new URL(rawUrl);
@@ -46,10 +44,7 @@ function getWebhookSecret() {
   return createHash("sha256").update(botToken).digest("hex");
 }
 
-const port = getPort();
 const baseUrl = getWebhookBaseUrl();
-const webhookUrl = new URL(WEBHOOK_PATH, baseUrl).toString();
-const webhookSecret = getWebhookSecret();
 
 // init db tables
 try {
@@ -59,72 +54,105 @@ try {
   throw new Error("Failed to connect to database", { cause: error });
 }
 
-const handleWebhook = webhookCallback(bot, "http", {
-  onTimeout: "return",
-  timeoutMilliseconds: 9_000,
-  secretToken: webhookSecret,
-});
+if (baseUrl) {
+  await startWebhook(baseUrl);
+} else {
+  await startPolling();
+}
 
-const server = createServer((request, response) => {
-  const path = new URL(request.url ?? "/", "http://localhost").pathname;
-
-  if (request.method === "GET" && (path === "/" || path === "/health")) {
-    response.writeHead(200, { "Content-Type": "application/json" });
-    response.end(JSON.stringify({ status: "ok" }));
-    return;
-  }
-
-  if (request.method === "POST" && path === WEBHOOK_PATH) {
-    void handleWebhook(request, response).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : "Unknown error";
-      console.error("Webhook request failed:", message);
-
-      if (!response.headersSent) {
-        response.writeHead(500);
-      }
-
-      response.end();
+async function startPolling() {
+  const stop = () => {
+    void bot.stop().catch((error: unknown) => {
+      console.error("Could not stop polling cleanly:", error);
     });
-    return;
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+
+  try {
+    await bot.start({
+      onStart: ({ username }) => {
+        console.log(`Long polling active as @${username}`);
+      },
+    });
+  } finally {
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+    await pool.end();
   }
-
-  response.writeHead(404);
-  response.end();
-});
-
-await new Promise<void>((resolve, reject) => {
-  server.once("error", reject);
-  server.listen(port, "0.0.0.0", () => {
-    server.off("error", reject);
-    resolve();
-  });
-});
-
-try {
-  const botInfo = await bot.api.getMe();
-  await bot.api.setWebhook(webhookUrl, { secret_token: webhookSecret });
-  console.log(`Webhook active as @${botInfo.username} on port ${port}`);
-} catch (error) {
-  server.close();
-  await pool.end();
-  throw error;
 }
 
-let shutdownStarted = false;
+async function startWebhook(baseUrl: URL) {
+  const port = getPort();
+  const webhookUrl = new URL(WEBHOOK_PATH, baseUrl).toString();
+  const webhookSecret = getWebhookSecret();
+  const handleWebhook = webhookCallback(bot, "http", {
+    onTimeout: "return",
+    timeoutMilliseconds: 9_000,
+    secretToken: webhookSecret,
+  });
 
-async function shutDown(signal: NodeJS.Signals) {
-  if (shutdownStarted) {
-    return;
+  const server = createServer((request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+
+    if (request.method === "GET" && (path === "/" || path === "/health")) {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+
+    if (request.method === "POST" && path === WEBHOOK_PATH) {
+      void handleWebhook(request, response).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        console.error("Webhook request failed:", message);
+
+        if (!response.headersSent) {
+          response.writeHead(500);
+        }
+
+        response.end();
+      });
+      return;
+    }
+
+    response.writeHead(404);
+    response.end();
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, "0.0.0.0", () => {
+        server.off("error", reject);
+        resolve();
+      });
+    });
+
+    const botInfo = await bot.api.getMe();
+    await bot.api.setWebhook(webhookUrl, { secret_token: webhookSecret });
+    console.log(`Webhook active as @${botInfo.username} on port ${port}`);
+  } catch (error) {
+    server.close();
+    await pool.end();
+    throw error;
   }
 
-  shutdownStarted = true;
-  console.log(`Received ${signal}; closing the webhook server.`);
+  let shutdownStarted = false;
 
-  await new Promise<void>((resolve) => {
-    server.close(() => resolve());
-  });
-  await pool.end();
+  async function shutDown(signal: NodeJS.Signals) {
+    if (shutdownStarted) {
+      return;
+    }
+
+    shutdownStarted = true;
+    console.log(`Received ${signal}; closing the webhook server.`);
+
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+    await pool.end();
+  }
+
+  process.once("SIGINT", () => void shutDown("SIGINT"));
+  process.once("SIGTERM", () => void shutDown("SIGTERM"));
 }
-
-process.once("SIGINT", () => void shutDown("SIGINT"));
-process.once("SIGTERM", () => void shutDown("SIGTERM"));

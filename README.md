@@ -108,7 +108,7 @@ DB_NAME=postgres
 DB_USER=your_database_user
 DB_PASSWORD=your_database_password
 
-WEBHOOK_BASE_URL=https://your-public-development-url.example
+WEBHOOK_BASE_URL=
 PORT=3000
 ```
 
@@ -133,13 +133,18 @@ Development mode with automatic restarts:
 npm run dev
 ```
 
-Local development requires a public HTTPS URL that forwards to `PORT`. Render
-provides this URL automatically through `RENDER_EXTERNAL_URL`.
+Leave `WEBHOOK_BASE_URL` empty to use long polling locally. Set it to a public
+HTTPS URL that forwards to `PORT` if you want to test webhooks. Render uses
+`RENDER_EXTERNAL_URL` automatically.
+
+If you share a bot token between environments, stop the other instance before
+switching. Starting local polling removes the bot's webhook. Restart Render
+when you switch back so it registers the webhook again.
 
 The terminal should print something similar to:
 
 ```text
-Webhook active as @your_bot_username on port 3000
+Long polling active as @your_bot_username
 ```
 
 Open the bot in Telegram and send `/start`.
