@@ -10,10 +10,7 @@ export function registerStartHandler(bot: Bot) {
     await ctx.reply(
       `Welcome to our shop!
 
-Before ordering:
-• Delivery is available only in Jelgava and Ozolnieki.
-• You will need to share your address.
-• Payment is made in cash.`,
+I built this demo to showcase my skills in backend development and working with the Telegram Bot API.`,
       {
         reply_markup: welcomeKeyboard,
       },
