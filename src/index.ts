@@ -101,6 +101,12 @@ async function startWebhook(baseUrl: URL) {
       return;
     }
 
+    if (request.method === "HEAD" && path === "/health") {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end();
+      return;
+    }
+
     if (request.method === "POST" && path === WEBHOOK_PATH) {
       void handleWebhook(request, response).catch((error: unknown) => {
         const message = error instanceof Error ? error.message : "Unknown error";
